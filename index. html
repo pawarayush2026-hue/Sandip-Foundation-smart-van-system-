@@ -1,0 +1,123 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart College Van</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+
+<header class="header">
+  <h2>🚌 Smart College Van</h2>
+  <p>College Transportation System</p>
+</header>
+
+<nav class="navbar">
+  <button onclick="showPage('home')">Home</button>
+  <button onclick="showPage('student')">Student</button>
+  <button onclick="showPage('driver')">Driver</button>
+  <button onclick="showPage('owner')">Owner</button>
+</nav>
+
+<main>
+
+<section id="home" class="page active">
+  <div class="hero">
+    <h1>Smart College Van Tracking</h1>
+    <p>Book your college van and track its live location.</p>
+    <button onclick="showPage('student')">Student Registration</button>
+  </div>
+</section>
+
+<section id="student" class="page">
+  <div class="card">
+    <h2>Student Registration</h2>
+    <p>Register only once.</p>
+
+    <form id="registrationForm">
+      <input id="studentName" placeholder="Your Name" required>
+      <input id="studentLocation" placeholder="Pickup Location" required>
+      <input id="studentPhone" type="tel" placeholder="Mobile Number" pattern="[0-9]{10}" required>
+      <input id="studentEmail" type="email" placeholder="Email Address" required>
+      <input id="studentPassword" type="password" placeholder="Create Password" required>
+      <button type="submit">Register</button>
+    </form>
+
+    <p id="registrationMessage"></p>
+  </div>
+
+  <div class="card">
+    <h2>Daily Van Request</h2>
+    <p>Select your daily attendance.</p>
+    <button onclick="submitAttendance('coming')">Coming to College</button>
+    <button class="secondary" onclick="submitAttendance('not_coming')">Not Coming</button>
+    <p id="attendanceMessage"></p>
+  </div>
+
+  <div class="card">
+    <h2>Live Van Tracking</h2>
+    <button onclick="showPage('tracking')">Track My Van</button>
+  </div>
+</section>
+
+<section id="driver" class="page">
+  <div class="card">
+    <h2>Driver Dashboard</h2>
+    <input id="driverEmail" type="email" placeholder="Driver Email">
+    <input id="driverPassword" type="password" placeholder="Password">
+    <button onclick="loginDriver()">Driver Login</button>
+    <p id="driverMessage"></p>
+  </div>
+
+  <div class="card">
+    <h2>Trip Management</h2>
+    <button onclick="startTrip()">Start Trip</button>
+    <button class="secondary" onclick="pauseTrip()">Pause Tracking</button>
+    <button class="danger" onclick="endTrip()">End Trip</button>
+    <p id="tripMessage">No active trip.</p>
+  </div>
+
+  <div class="card">
+    <h2>Today's Student List</h2>
+    <div id="studentList">Login to view students.</div>
+  </div>
+</section>
+
+<section id="tracking" class="page">
+  <div class="card">
+    <h2>Live Van Location</h2>
+    <div id="map"></div>
+    <p id="locationMessage">Waiting for van location...</p>
+  </div>
+</section>
+
+<section id="owner" class="page">
+  <div class="card">
+    <h2>Owner Dashboard</h2>
+    <input id="ownerEmail" type="email" placeholder="Owner Email">
+    <input id="ownerPassword" type="password" placeholder="Password">
+    <button onclick="loginOwner()">Owner Login</button>
+    <p id="ownerMessage"></p>
+  </div>
+
+  <div class="card">
+    <h2>Management</h2>
+    <div id="ownerData">Login to view records.</div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <p>© 2026 Smart College Van | College Transportation System</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="script.js"></script>
+
+</body>
+</html>

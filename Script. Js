@@ -1,0 +1,159 @@
+// SMART COLLEGE VAN
+
+const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+// PAGE NAVIGATION
+function showPage(pageId) {
+  document.querySelectorAll(".page").forEach(page => {
+    page.classList.remove("active");
+  });
+
+  document.getElementById(pageId)?.classList.add("active");
+}
+
+// STUDENT REGISTRATION
+async function registerStudent(event) {
+  event.preventDefault();
+
+  const name = document.getElementById("studentName").value;
+  const location = document.getElementById("studentLocation").value;
+  const phone = document.getElementById("studentPhone").value;
+  const email = document.getElementById("studentEmail").value;
+  const password = document.getElementById("studentPassword").value;
+
+  const { error } = await db.auth.signUp({
+    email: email,
+    password: password,
+    options: {
+      data: {
+        full_name: name,
+        phone: phone,
+        pickup_location: location
+      }
+    }
+  });
+
+  alert(error ? error.message : "Registration successful!");
+}
+
+// STUDENT LOGIN
+async function studentLogin() {
+  const email = prompt("Enter your email");
+  const password = prompt("Enter your password");
+
+  const { error } = await db.auth.signInWithPassword({
+    email,
+    password
+  });
+
+  alert(error ? error.message : "Login successful!");
+}
+// STUDENT DAILY ATTENDANCE
+
+async function submitAttendance(status) {
+  const { data: { user } } = await db.auth.getUser();
+
+  if (!user) {
+    alert("Please login first.");
+    return;
+  }
+
+  const { data: profile, error: profileError } = await db
+    .from("profiles")
+    .select("van_id, role")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || profile.role !== "student" || !profile.van_id) {
+    alert("Student profile or van assignment missing.");
+    return;
+  }
+
+  const today = new Date().toLocaleDateString("en-CA");
+
+  const { error } = await db.from("bookings").upsert({
+    student_id: user.id,
+    van_id: profile.van_id,
+    booking_date: today,
+    status: status
+  }, {
+    onConflict: "student_id,booking_date"
+  });
+
+  alert(error ? error.message : "Attendance saved!");
+}
+
+
+// DRIVER LOGIN
+
+async function loginDriver() {
+  const email = document.getElementById("driverEmail").value;
+  const password = document.getElementById("driverPassword").value;
+
+  const { error } = await db.auth.signInWithPassword({
+    email,
+    password
+  });
+
+  alert(error ? error.message : "Driver login successful!");
+
+  if (!error) {
+    loadDriverStudents();
+  }
+}
+
+
+// DRIVER STUDENT LIST
+
+async function loadDriverStudents() {
+  const { data: { user } } = await db.auth.getUser();
+
+  if (!user) return;
+
+  const { data: profile } = await db
+    .from("profiles")
+    .select("van_id, role")
+    .eq("id", user.id)
+    .single();
+
+  if (!profile || profile.role !== "driver") return;
+
+  const today = new Date().toLocaleDateString("en-CA");
+
+  const { data, error } = await db
+    .from("bookings")
+    .select("status, profiles:student_id(full_name, phone, pickup_location)")
+    .eq("van_id", profile.van_id)
+    .eq("booking_date", today);
+
+  const list = document.getElementById("studentList");
+
+  if (!list) return;
+
+  list.innerHTML = "";
+
+  if (error) {
+    list.textContent = error.message;
+    return;
+  }
+
+  (data || []).forEach(item => {
+    const student = item.profiles;
+    if (!student) return;
+
+    const div = document.createElement("div");
+    div.textContent =
+      student.full_name + " | " +
+      student.phone + " | " +
+      student.pickup_location + " | " +
+      item.status;
+
+    list.appendChild(div);
+  });
+}

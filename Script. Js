@@ -157,3 +157,152 @@ async function loadDriverStudents() {
     list.appendChild(div);
   });
 }
+// START TRIP
+
+let activeTripId = null;
+let gpsWatch = null;
+
+async function startTrip() {
+  const { data: { user } } = await db.auth.getUser();
+
+  if (!user) {
+    alert("Driver login required.");
+    return;
+  }
+
+  const { data: profile } = await db
+    .from("profiles")
+    .select("van_id, role")
+    .eq("id", user.id)
+    .single();
+
+  if (!profile || profile.role !== "driver" || !profile.van_id) {
+    alert("Driver or van assignment missing.");
+    return;
+  }
+
+  if (activeTripId) {
+    alert("Trip already started.");
+    return;
+  }
+
+  const { data, error } = await db
+    .from("trips")
+    .insert({
+      van_id: profile.van_id,
+      driver_id: user.id,
+      status: "active"
+    })
+    .select()
+    .single();
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  activeTripId = data.id;
+  alert("Trip started!");
+  startGPS();
+}
+
+
+// GPS TRACKING
+
+function startGPS() {
+  if (!navigator.geolocation) {
+    alert("GPS is not supported.");
+    return;
+  }
+
+  gpsWatch = navigator.geolocation.watchPosition(
+    async position => {
+      if (!activeTripId) return;
+
+      const { data: { user } } = await db.auth.getUser();
+      if (!user) return;
+
+      const { data: profile } = await db
+        .from("profiles")
+        .select("van_id")
+        .eq("id", user.id)
+        .single();
+
+      if (!profile?.van_id) return;
+
+      const { error } = await db.from("van_locations").insert({
+        trip_id: activeTripId,
+        van_id: profile.van_id,
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude
+      });
+
+      if (error) {
+        console.error("GPS save error:", error.message);
+      }
+    },
+
+    error => {
+      alert("GPS error: " + error.message);
+    },
+
+    {
+      enableHighAccuracy: true,
+      maximumAge: 5000,
+      timeout: 15000
+    }
+  );
+}
+
+
+// PAUSE TRIP
+
+async function pauseTrip() {
+  if (!activeTripId) {
+    alert("No active trip.");
+    return;
+  }
+
+  if (gpsWatch !== null) {
+    navigator.geolocation.clearWatch(gpsWatch);
+    gpsWatch = null;
+  }
+
+  const { error } = await db
+    .from("trips")
+    .update({ status: "paused" })
+    .eq("id", activeTripId);
+
+  alert(error ? error.message : "Tracking paused.");
+}
+
+
+// END TRIP
+
+async function endTrip() {
+  if (!activeTripId) {
+    alert("No active trip.");
+    return;
+  }
+
+  if (gpsWatch !== null) {
+    navigator.geolocation.clearWatch(gpsWatch);
+    gpsWatch = null;
+  }
+
+  const { error } = await db
+    .from("trips")
+    .update({
+      status: "ended",
+      ended_at: new Date().toISOString()
+    })
+    .eq("id", activeTripId);
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  activeTripId = null;
+  alert("Trip ended.");
+}

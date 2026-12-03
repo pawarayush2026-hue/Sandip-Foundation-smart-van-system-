@@ -1,4 +1,4 @@
-// SMART COLLEGE VAN
+ha// SMART COLLEGE VAN
 
 const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
 const SUPABASE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
@@ -305,4 +305,226 @@ async function endTrip() {
 
   activeTripId = null;
   alert("Trip ended.");
+}
+// ========================================
+// PART 4: STUDENT LIVE VAN TRACKING
+// ========================================
+
+let map = null;
+let vanMarker = null;
+let trackingChannel = null;
+
+
+// INITIALIZE MAP
+
+function initMap() {
+  const mapElement = document.getElementById("map");
+
+  if (!mapElement) return;
+
+  if (map) {
+    map.invalidateSize();
+    return;
+  }
+
+  map = L.map("map").setView([19.9975, 73.7898], 13);
+
+  L.tileLayer(
+    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {
+      attribution: "&copy; OpenStreetMap contributors"
+    }
+  ).addTo(map);
+}
+
+
+// SHOW VAN LOCATION
+
+function updateVanMarker(location) {
+  if (!map) return;
+
+  const position = [
+    location.latitude,
+    location.longitude
+  ];
+
+  if (!vanMarker) {
+    vanMarker = L.marker(position).addTo(map);
+  } else {
+    vanMarker.setLatLng(position);
+  }
+
+  vanMarker.bindPopup("College Van").openPopup();
+
+  map.setView(position, 15);
+
+  const message = document.getElementById("locationMessage");
+
+  if (message) {
+    message.textContent =
+      "Last updated: " +
+      new Date(location.recorded_at).toLocaleTimeString();
+  }
+}
+
+
+// LOAD LIVE LOCATION
+
+async function loadLiveTracking() {
+  const message = document.getElementById("locationMessage");
+
+  const { data: { user } } = await db.auth.getUser();
+
+  if (!user) {
+    if (message) message.textContent = "Please login first.";
+    return;
+  }
+
+  const { data: profile, error: profileError } = await db
+    .from("profiles")
+    .select("van_id")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || !profile?.van_id) {
+    if (message) message.textContent = "No van assigned.";
+    return;
+  }
+
+  const { data: trip, error: tripError } = await db
+    .from("trips")
+    .select("id")
+    .eq("van_id", profile.van_id)
+    .eq("status", "active")
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (tripError || !trip) {
+    if (message) message.textContent = "Van is not on an active trip.";
+    return;
+  }
+
+  const { data: location } = await db
+    .from("van_locations")
+    .select("*")
+    .eq("trip_id", trip.id)
+    .order("recorded_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (location) {
+    updateVanMarker(location);
+  }
+
+  if (trackingChannel) {
+    await db.removeChannel(trackingChannel);
+  }
+
+  trackingChannel = db
+    .channel("van-live-" + trip.id)
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "van_locations",
+        filter: "trip_id=eq." + trip.id
+      },
+      payload => {
+        updateVanMarker(payload.new);
+      }
+    )
+    .subscribe();
+
+  if (message) {
+    message.textContent = "Live tracking connected.";
+  }
+}
+// ========================================
+// PART 5: OWNER LOGIN & DASHBOARD
+// ========================================
+
+// OWNER LOGIN
+
+async function loginOwner() {
+  const email = document.getElementById("ownerEmail").value;
+  const password = document.getElementById("ownerPassword").value;
+
+  const { error } = await db.auth.signInWithPassword({
+    email,
+    password
+  });
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  const { data: { user } } = await db.auth.getUser();
+
+  const { data: profile } = await db
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+
+  if (!profile || profile.role !== "owner") {
+    await db.auth.signOut();
+    alert("Owner access only.");
+    return;
+  }
+
+  alert("Owner login successful!");
+  loadOwnerDashboard();
+}
+
+
+// OWNER DASHBOARD
+
+async function loadOwnerDashboard() {
+  const { data: { user } } = await db.auth.getUser();
+
+  if (!user) return;
+
+  const { data: profile } = await db
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+
+  if (!profile || profile.role !== "owner") return;
+
+  const [students, drivers, vans, trips] = await Promise.all([
+    db.from("profiles").select("id").eq("role", "student"),
+    db.from("profiles").select("id").eq("role", "driver"),
+    db.from("vans").select("id"),
+    db.from("trips").select("id")
+  ]);
+
+  const dashboard = document.getElementById("ownerData");
+
+  if (!dashboard) return;
+
+  dashboard.innerHTML = `
+    <h3>Owner Dashboard</h3>
+    <p>Total Students: ${students.data?.length ?? 0}</p>
+    <p>Total Drivers: ${drivers.data?.length ?? 0}</p>
+    <p>Total Vans: ${vans.data?.length ?? 0}</p>
+    <p>Total Trips: ${trips.data?.length ?? 0}</p>
+  `;
+}
+
+
+// LOGOUT
+
+async function logoutUser() {
+  const { error } = await db.auth.signOut();
+
+  if (error) {
+    alert(error.message);
+  } else {
+    alert("Logged out successfully.");
+    location.reload();
+  }
 }
